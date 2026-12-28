@@ -3,13 +3,18 @@ import Foundation
 final class PixivService {
     static let shared = PixivService()
 
+    private static let desktopUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
+
     static let imageHeaders: [String: String] = [
-        "Referer": "https://www.pixiv.net/"
+        "Referer": "https://www.pixiv.net/",
+        "User-Agent": desktopUA
     ]
 
     private let apiHeaders: [String: String] = [
-        "Referer": "https://www.pixiv.net/",
-        "Accept": "application/json",
+        "Referer": "https://www.pixiv.net/ranking.php",
+        "User-Agent": desktopUA,
+        "Accept": "application/json, text/javascript, */*; q=0.01",
+        "X-Requested-With": "XMLHttpRequest",
         "Accept-Language": "en-US,en;q=0.9"
     ]
 

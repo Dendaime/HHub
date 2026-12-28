@@ -1,5 +1,13 @@
 import Foundation
 
+struct HanimeTrendingResponse: Codable {
+    let hentaiVideos: [HanimeHit]
+
+    enum CodingKeys: String, CodingKey {
+        case hentaiVideos = "hentai_videos"
+    }
+}
+
 struct HanimeSearchResponse: Codable {
     let hits: String
     let nbPages: Int?

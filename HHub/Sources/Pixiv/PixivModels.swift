@@ -9,8 +9,8 @@ struct PixivRankingItem: Codable, Identifiable, Hashable {
     let title: String
     let userName: String
     let url: String
-    let illustPageCount: String?
-    let tags: [String]?
+    let pageCount: Int
+    let tags: [String]
 
     var id: Int { illustId }
 
@@ -23,12 +23,40 @@ struct PixivRankingItem: Codable, Identifiable, Hashable {
         case tags
     }
 
-    var imageURL: URL? {
-        URL(string: url)
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let intId = try? c.decode(Int.self, forKey: .illustId) {
+            self.illustId = intId
+        } else if let strId = try? c.decode(String.self, forKey: .illustId), let intId = Int(strId) {
+            self.illustId = intId
+        } else {
+            self.illustId = 0
+        }
+        self.title = (try? c.decode(String.self, forKey: .title)) ?? "Sin título"
+        self.userName = (try? c.decode(String.self, forKey: .userName)) ?? "Artista"
+        self.url = (try? c.decode(String.self, forKey: .url)) ?? ""
+        if let countInt = try? c.decode(Int.self, forKey: .illustPageCount) {
+            self.pageCount = countInt
+        } else if let countStr = try? c.decode(String.self, forKey: .illustPageCount), let countInt = Int(countStr) {
+            self.pageCount = countInt
+        } else {
+            self.pageCount = 1
+        }
+        self.tags = (try? c.decode([String].self, forKey: .tags)) ?? []
     }
 
-    var pageCount: Int {
-        Int(illustPageCount ?? "1") ?? 1
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(illustId, forKey: .illustId)
+        try c.encode(title, forKey: .title)
+        try c.encode(userName, forKey: .userName)
+        try c.encode(url, forKey: .url)
+        try c.encode(String(pageCount), forKey: .illustPageCount)
+        try c.encode(tags, forKey: .tags)
+    }
+
+    var imageURL: URL? {
+        URL(string: url)
     }
 }
 
