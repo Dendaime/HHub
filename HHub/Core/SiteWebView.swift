@@ -138,49 +138,30 @@ final class SiteWebController: NSObject, ObservableObject {
         webView.load(URLRequest(url: url))
     }
 
-    /// Applies or clears Pixiv's free `users入り` popularity filter directly on the current tag page.
+    /// Reads the live SPA URL from Pixiv and parses the current tag, subtype, and age mode.
+    func resolvePixivTagContext() async -> PixivTagContext? {
+        guard site == .pixiv else { return nil }
+        let href = (try? await webView.evaluateJavaScript("window.location.href") as? String)
+            ?? currentURL?.absoluteString
+            ?? site.homeURL.absoluteString
+        return PixivTagContext.parse(from: href)
+    }
+
+    /// Applies or clears Pixiv's free `users入り` popularity filter while preserving subtype, mode (R-18/SFW), and s_mode.
     func applyPixivPopularityTier(_ suffix: String?) {
         guard site == .pixiv else { return }
-        let baseURL = currentURL ?? site.homeURL
-        let path = baseURL.path
-
-        // Match /en/tags/<TAG>/... or /tags/<TAG>/...
-        guard let range = path.range(of: #"/tags/([^/]+)"#, options: .regularExpression) else {
-            // Not currently on a tag page -> jump to popular artworks tag search
+        Task {
+            if let ctx = await resolvePixivTagContext(), let target = ctx.tagURL(withTier: suffix) {
+                loadURL(target)
+                return
+            }
+            // Fallback if not currently on a tag page
             let term = suffix ?? "オリジナル"
             if let encoded = term.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
                let url = URL(string: "https://www.pixiv.net/en/tags/\(encoded)/artworks") {
                 loadURL(url)
             }
-            return
         }
-
-        let matched = String(path[range]) // e.g. "/tags/pokemon%201000users%E5%85%A5%E3%82%8A"
-        let rawEncodedTag = String(matched.dropFirst("/tags/".count))
-        var decodedTag = rawEncodedTag.removingPercentEncoding ?? rawEncodedTag
-
-        // Strip any previous users入り suffix before applying the new one
-        let tiers = ["10000users入り", "5000users入り", "1000users入り", "500users入り", "100users入り"]
-        for t in tiers {
-            decodedTag = decodedTag.replacingOccurrences(of: t, with: "")
-        }
-        decodedTag = decodedTag
-            .replacingOccurrences(of: "  ", with: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        let nextTag: String
-        if let suffix {
-            nextTag = decodedTag.isEmpty ? suffix : "\(decodedTag) \(suffix)"
-        } else {
-            nextTag = decodedTag
-        }
-
-        guard !nextTag.isEmpty,
-              let encoded = nextTag.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
-              let url = URL(string: "https://www.pixiv.net/en/tags/\(encoded)/artworks") else {
-            return
-        }
-        loadURL(url)
     }
 
     /// Quick jump for nHentai numeric gallery codes (`177013`) or page numbers (`p6458`).
@@ -285,6 +266,18 @@ struct HubSiteScreen: View {
     @State private var showShieldInfo = false
     @State private var showQuickJump = false
     @State private var quickJumpText = ""
+    @State private var pixivPopContext: PixivTagContext?
+    @State private var showNoTagAlert = false
+
+    private func openPixivPopularitySorter() {
+        Task {
+            if let ctx = await controller.resolvePixivTagContext() {
+                pixivPopContext = ctx
+            } else {
+                showNoTagAlert = true
+            }
+        }
+    }
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
@@ -315,16 +308,30 @@ struct HubSiteScreen: View {
             .background(Color.black)
 
             if isFullscreen {
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        isFullscreen = false
+                VStack(spacing: 8) {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            isFullscreen = false
+                        }
+                    } label: {
+                        Image(systemName: "arrow.down.right.and.arrow.up.left")
+                            .font(.caption.bold())
+                            .padding(10)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .foregroundStyle(.white)
                     }
-                } label: {
-                    Image(systemName: "arrow.down.right.and.arrow.up.left")
-                        .font(.caption.bold())
-                        .padding(10)
-                        .background(.ultraThinMaterial, in: Circle())
-                        .foregroundStyle(.white)
+
+                    if controller.site == .pixiv {
+                        Button {
+                            openPixivPopularitySorter()
+                        } label: {
+                            Image(systemName: "flame.fill")
+                                .font(.caption.bold())
+                                .padding(10)
+                                .background(Color.pink.opacity(0.85), in: Circle())
+                                .foregroundStyle(.white)
+                        }
+                    }
                 }
                 .padding(.top, 10)
                 .padding(.trailing, 12)
@@ -339,6 +346,11 @@ struct HubSiteScreen: View {
         } message: {
             Text("Se bloquearon \(controller.blockedCount) anuncios, popups, trackers o redirecciones en \(controller.site.title).")
         }
+        .alert("Abre un tag primero", isPresented: $showNoTagAlert) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Entra o busca un tag en Pixiv (ej. pokemon) y vuelve a tocar Pop para ordenar por likes.")
+        }
         .alert("Ir a código o página", isPresented: $showQuickJump) {
             TextField("Ej: 177013 o p6458", text: $quickJumpText)
                 .textInputAutocapitalization(.never)
@@ -349,6 +361,19 @@ struct HubSiteScreen: View {
             }
             Button("Cancelar", role: .cancel) {
                 quickJumpText = ""
+            }
+        }
+        .sheet(isPresented: Binding(
+            get: { pixivPopContext != nil },
+            set: { if !$0 { pixivPopContext = nil } }
+        )) {
+            if let ctx = pixivPopContext {
+                PixivPopularitySheet(
+                    webView: controller.webView,
+                    context: ctx
+                ) { artworkURL in
+                    controller.loadURL(artworkURL)
+                }
             }
         }
     }
@@ -394,8 +419,13 @@ struct HubSiteScreen: View {
             // Site-specific power buttons
             if controller.site == .pixiv {
                 Menu {
-                    Button("Todos (Recientes)") { controller.applyPixivPopularityTier(nil) }
+                    Button {
+                        openPixivPopularitySorter()
+                    } label: {
+                        Label("Ordenar por Likes (Popular)", systemImage: "hand.thumbsup.fill")
+                    }
                     Divider()
+                    Button("Todos (Recientes)") { controller.applyPixivPopularityTier(nil) }
                     Button("100+ guardados") { controller.applyPixivPopularityTier("100users入り") }
                     Button("500+ guardados") { controller.applyPixivPopularityTier("500users入り") }
                     Button("1000+ guardados") { controller.applyPixivPopularityTier("1000users入り") }
