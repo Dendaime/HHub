@@ -1,33 +1,31 @@
 import SwiftUI
 
 struct ContentView: View {
-    @State private var selectedTab: SourceTab = .nhentai
+    @State private var selectedTab: HubSite = .nhentai
 
-    enum SourceTab: Hashable {
-        case nhentai
-        case hanime
-        case pixiv
-    }
+    @StateObject private var nhentaiController = SiteWebController(site: .nhentai)
+    @StateObject private var hanimeController = SiteWebController(site: .hanime)
+    @StateObject private var pixivController = SiteWebController(site: .pixiv)
 
     var body: some View {
         TabView(selection: $selectedTab) {
-            NHentaiView()
+            HubSiteScreen(controller: nhentaiController)
                 .tabItem {
-                    Label("nHentai", systemImage: "book.closed.fill")
+                    Label(HubSite.nhentai.title, systemImage: HubSite.nhentai.systemImage)
                 }
-                .tag(SourceTab.nhentai)
+                .tag(HubSite.nhentai)
 
-            HanimeView()
+            HubSiteScreen(controller: hanimeController)
                 .tabItem {
-                    Label("Hanime", systemImage: "play.rectangle.fill")
+                    Label(HubSite.hanime.title, systemImage: HubSite.hanime.systemImage)
                 }
-                .tag(SourceTab.hanime)
+                .tag(HubSite.hanime)
 
-            PixivView()
+            HubSiteScreen(controller: pixivController)
                 .tabItem {
-                    Label("Pixiv", systemImage: "paintbrush.fill")
+                    Label(HubSite.pixiv.title, systemImage: HubSite.pixiv.systemImage)
                 }
-                .tag(SourceTab.pixiv)
+                .tag(HubSite.pixiv)
         }
         .tint(.pink)
     }
