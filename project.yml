@@ -45,6 +45,4 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dendaime.hhub
         INFOPLIST_FILE: HHub/Info.plist
-        CODE_SIGNING_ALLOWED: NO
-        CODE_SIGNING_REQUIRED: NO
-        CODE_SIGN_IDENTITY: ""
+        CODE_SIGN_STYLE: Automatic
