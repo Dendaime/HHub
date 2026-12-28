@@ -4,118 +4,183 @@ import SwiftUI
 final class HanimeViewModel: ObservableObject {
     @Published var items: [HanimeHit] = []
     @Published var searchText = ""
+    @Published var sort: HanimeSort = .recent
     @Published var isLoading = false
     @Published var errorMessage: String?
-    @Published var currentPage = 0
 
-    func load(reset: Bool = true) async {
-        if reset { currentPage = 0 }
+    func load() async {
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
 
         do {
-            let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let results = try await HanimeService.shared.search(query: trimmed, page: currentPage)
-            if reset {
-                items = results
-            } else {
-                items.append(contentsOf: results)
-            }
+            let results = try await HanimeService.shared.search(query: searchText, sort: sort, page: 0)
+            items = results
         } catch {
             errorMessage = error.localizedDescription
         }
-    }
-
-    func loadNextPage() async {
-        guard !isLoading else { return }
-        currentPage += 1
-        await load(reset: false)
     }
 }
 
 struct HanimeView: View {
     @StateObject private var vm = HanimeViewModel()
+    @State private var showLoginSheet = false
 
     private let columns = [
-        GridItem(.adaptive(minimum: 150), spacing: 12)
+        GridItem(.adaptive(minimum: 155), spacing: 12)
     ]
 
     var body: some View {
         NavigationStack {
-            Group {
-                if vm.isLoading && vm.items.isEmpty {
-                    ProgressView("Cargando videos...")
-                } else if let error = vm.errorMessage, vm.items.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "exclamationmark.triangle")
-                            .font(.largeTitle)
-                            .foregroundStyle(.pink)
-                        Text(error)
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(.secondary)
-                        Button("Reintentar") {
-                            Task { await vm.load(reset: true) }
+            VStack(spacing: 0) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(HanimeSort.allCases) { option in
+                            Button {
+                                vm.sort = option
+                                Task { await vm.load() }
+                            } label: {
+                                Text(option.label)
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(
+                                        vm.sort == option ? Color.pink : Color.secondary.opacity(0.18),
+                                        in: Capsule()
+                                    )
+                                    .foregroundStyle(vm.sort == option ? .white : .primary)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.borderedProminent)
                     }
-                    .padding()
-                } else {
-                    ScrollView {
-                        LazyVGrid(columns: columns, spacing: 14) {
-                            ForEach(vm.items) { item in
-                                NavigationLink(value: item) {
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        RemoteImageView(
-                                            url: item.thumbnailURL,
-                                            headers: ["Referer": "https://hanime.tv/"]
-                                        )
-                                        .frame(height: 210)
-                                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
+                }
 
-                                        Text(item.name)
-                                            .font(.caption.weight(.medium))
-                                            .lineLimit(2)
-                                            .foregroundStyle(.primary)
-
-                                        if let brand = item.brand {
-                                            Text(brand)
-                                                .font(.caption2)
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(1)
-                                        }
+                Group {
+                    if vm.isLoading && vm.items.isEmpty {
+                        Spacer()
+                        ProgressView("Cargando Hanime...")
+                        Spacer()
+                    } else if let error = vm.errorMessage, vm.items.isEmpty {
+                        Spacer()
+                        VStack(spacing: 14) {
+                            Image(systemName: "exclamationmark.triangle")
+                                .font(.largeTitle)
+                                .foregroundStyle(.pink)
+                            Text(error)
+                                .font(.caption)
+                                .multilineTextAlignment(.center)
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal)
+                            HStack(spacing: 10) {
+                                Button("Reintentar") {
+                                    Task {
+                                        WebSessionClient.hanime.invalidateBootstrap()
+                                        await vm.load()
                                     }
                                 }
-                                .buttonStyle(.plain)
-                                .onAppear {
-                                    if item.id == vm.items.last?.id {
-                                        Task { await vm.loadNextPage() }
-                                    }
+                                .buttonStyle(.borderedProminent)
+                                .tint(.pink)
+
+                                Button("Verificar / Login") {
+                                    showLoginSheet = true
                                 }
+                                .buttonStyle(.bordered)
                             }
                         }
-                        .padding()
+                        Spacer()
+                    } else {
+                        ScrollView {
+                            LazyVGrid(columns: columns, spacing: 14) {
+                                ForEach(vm.items) { item in
+                                    NavigationLink(value: item) {
+                                        VStack(alignment: .leading, spacing: 6) {
+                                            RemoteImageView(
+                                                url: item.thumbnailURL,
+                                                headers: ["Referer": "https://hanime.tv/"]
+                                            )
+                                            .frame(height: 215)
+                                            .clipShape(RoundedRectangle(cornerRadius: 10))
 
-                        if vm.isLoading {
-                            ProgressView().padding()
+                                            Text(item.name)
+                                                .font(.caption.weight(.medium))
+                                                .lineLimit(2)
+                                                .foregroundStyle(.primary)
+
+                                            if let brand = item.brand, !brand.isEmpty {
+                                                Text(brand)
+                                                    .font(.caption2)
+                                                    .foregroundStyle(.secondary)
+                                                    .lineLimit(1)
+                                            }
+                                        }
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding()
                         }
-                    }
-                    .refreshable {
-                        await vm.load(reset: true)
+                        .refreshable {
+                            await vm.load()
+                        }
                     }
                 }
             }
             .navigationTitle("Hanime")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showLoginSheet = true
+                    } label: {
+                        Image(systemName: "person.circle")
+                    }
+                }
+            }
             .searchable(text: $vm.searchText, prompt: "Buscar series o episodios...")
             .onSubmit(of: .search) {
-                Task { await vm.load(reset: true) }
+                Task { await vm.load() }
             }
             .navigationDestination(for: HanimeHit.self) { hit in
                 HanimeDetailView(hit: hit)
             }
+            .sheet(isPresented: $showLoginSheet) {
+                NavigationStack {
+                    CloudflareWebView(
+                        url: URL(string: "https://hanime.tv/")!,
+                        allowedHostSuffix: "hanime.tv"
+                    ) {
+                        showLoginSheet = false
+                        Task {
+                            await WebSessionClient.hanime.syncCookiesToSharedStorage()
+                            await WebSessionClient.hanime.bootstrap(forceReload: true)
+                            await vm.load()
+                        }
+                    }
+                    .navigationTitle("Hanime (0 anuncios)")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cerrar") { showLoginSheet = false }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Listo") {
+                                showLoginSheet = false
+                                Task {
+                                    await WebSessionClient.hanime.syncCookiesToSharedStorage()
+                                    await WebSessionClient.hanime.bootstrap(forceReload: true)
+                                    await vm.load()
+                                }
+                            }
+                            .bold()
+                        }
+                    }
+                }
+            }
             .task {
                 if vm.items.isEmpty {
-                    await vm.load(reset: true)
+                    await vm.load()
                 }
             }
         }
@@ -129,7 +194,8 @@ struct HanimeDetailView: View {
     @State private var selectedStream: HanimeStream?
     @State private var synopsis: String?
     @State private var isLoading = true
-    @State private var errorMessage: String?
+    @State private var needsLogin = false
+    @State private var showLoginSheet = false
 
     var body: some View {
         ScrollView {
@@ -156,11 +222,25 @@ struct HanimeDetailView: View {
                 } else {
                     ZStack {
                         Color.secondary.opacity(0.15)
-                        Text(errorMessage ?? "No se encontraron streams disponibles.")
+                        VStack(spacing: 10) {
+                            Image(systemName: needsLogin ? "person.badge.key.fill" : "video.slash")
+                                .font(.title2)
+                                .foregroundStyle(.pink)
+                            Text(needsLogin
+                                 ? "Hanime ahora exige iniciar sesión en una cuenta gratuita para devolver los enlaces de video."
+                                 : "No se encontraron streams disponibles.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal)
+                            Button("Iniciar sesión en Hanime") {
+                                showLoginSheet = true
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(.pink)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding()
+                        }
+                        .padding()
                     }
                     .frame(height: 230)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -173,7 +253,7 @@ struct HanimeDetailView: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(streams) { stream in
-                                    Button("\(stream.height)p") {
+                                    Button(stream.height == "Auto" ? "Auto" : "\(stream.height)p") {
                                         selectedStream = stream
                                     }
                                     .buttonStyle(.bordered)
@@ -198,6 +278,37 @@ struct HanimeDetailView: View {
         .navigationTitle(hit.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
+        .sheet(isPresented: $showLoginSheet) {
+            NavigationStack {
+                CloudflareWebView(
+                    url: URL(string: "https://hanime.tv/login")!,
+                    allowedHostSuffix: "hanime.tv"
+                ) {
+                    showLoginSheet = false
+                    Task {
+                        await WebSessionClient.hanime.syncCookiesToSharedStorage()
+                        await loadStreams()
+                    }
+                }
+                .navigationTitle("Login Hanime (0 anuncios)")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cerrar") { showLoginSheet = false }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Listo") {
+                            showLoginSheet = false
+                            Task {
+                                await WebSessionClient.hanime.syncCookiesToSharedStorage()
+                                await loadStreams()
+                            }
+                        }
+                        .bold()
+                    }
+                }
+            }
+        }
         .task {
             await loadStreams()
         }
@@ -206,18 +317,17 @@ struct HanimeDetailView: View {
     @MainActor
     private func loadStreams() async {
         isLoading = true
-        errorMessage = nil
+        needsLogin = false
         defer { isLoading = false }
 
         do {
-            let response = try await HanimeService.shared.fetchVideo(slug: hit.slug)
-            synopsis = response.hentaiVideo?.description
-            let allStreams = response.videosManifest?.servers.flatMap { $0.streams } ?? []
-            let playable = allStreams.filter { $0.streamURL != nil }
-            streams = playable
-            selectedStream = playable.first(where: { $0.height == "720" }) ?? playable.first
+            let result = try await HanimeService.shared.fetchVideo(slug: hit.slug)
+            synopsis = result.synopsis
+            streams = result.streams
+            needsLogin = result.needsLogin
+            selectedStream = result.streams.first(where: { $0.height == "720" }) ?? result.streams.first
         } catch {
-            errorMessage = error.localizedDescription
+            needsLogin = true
         }
     }
 }
