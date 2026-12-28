@@ -1,5 +1,28 @@
 import Foundation
 
+enum PixivPopularityFilter: String, CaseIterable, Identifiable {
+    case all = "Todos"
+    case p100 = "100+"
+    case p500 = "500+"
+    case p1000 = "1000+"
+    case p5000 = "5000+"
+    case p10000 = "10000+"
+
+    var id: String { rawValue }
+
+    /// Free Pixiv popularity filter using the community bookmark-threshold tag trick.
+    var tagSuffix: String? {
+        switch self {
+        case .all: return nil
+        case .p100: return "100users入り"
+        case .p500: return "500users入り"
+        case .p1000: return "1000users入り"
+        case .p5000: return "5000users入り"
+        case .p10000: return "10000users入り"
+        }
+    }
+}
+
 final class PixivService {
     static let shared = PixivService()
 
@@ -11,21 +34,43 @@ final class PixivService {
     ]
 
     private let apiHeaders: [String: String] = [
-        "Referer": "https://www.pixiv.net/ranking.php",
+        "Referer": "https://www.pixiv.net/",
         "User-Agent": desktopUA,
         "Accept": "application/json, text/javascript, */*; q=0.01",
         "X-Requested-With": "XMLHttpRequest",
         "Accept-Language": "en-US,en;q=0.9"
     ]
 
-    func fetchRanking(mode: String = "daily", page: Int = 1) async throws -> [PixivRankingItem] {
-        guard let url = URL(string: "https://www.pixiv.net/ranking.php?mode=\(mode)&p=\(page)&format=json") else {
+    func search(
+        query: String,
+        popularity: PixivPopularityFilter = .p1000,
+        page: Int = 1
+    ) async throws -> [PixivIllustItem] {
+        let baseQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        var terms: [String] = []
+        if !baseQuery.isEmpty {
+            terms.append(baseQuery)
+        }
+        if let suffix = popularity.tagSuffix {
+            terms.append(suffix)
+        }
+        if terms.isEmpty {
+            terms.append("1000users入り")
+        }
+
+        let fullQuery = terms.joined(separator: " ")
+        let encoded = fullQuery.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? fullQuery
+        let wordParam = fullQuery.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? fullQuery
+
+        guard let url = URL(string: "https://www.pixiv.net/ajax/search/illustrations/\(encoded)?word=\(wordParam)&order=date_d&mode=all&p=\(page)&s_mode=s_tag") else {
             throw NetworkError.invalidURL
         }
+
         let (data, _) = try await NetworkClient.shared.request(url: url, headers: apiHeaders)
         do {
-            let response = try JSONDecoder().decode(PixivPublicRankingResponse.self, from: data)
-            return response.contents
+            let response = try JSONDecoder().decode(PixivSearchResponse.self, from: data)
+            let items = response.body?.illust?.data ?? response.body?.illustManga?.data ?? []
+            return items
         } catch {
             throw NetworkError.decodingError(error)
         }

@@ -10,8 +10,8 @@ final class HanimeService {
         "X-Signature-Version": "web2"
     ]
 
-    func fetchTrending(page: Int = 0) async throws -> [HanimeHit] {
-        guard let url = URL(string: "https://hanime.tv/api/v8/browse-trending?time=month&page=\(page)&order_by=views&ordering=desc") else {
+    func fetchLanding() async throws -> [HanimeHit] {
+        guard let url = URL(string: "https://hanime.tv/api/v8/landing") else {
             throw NetworkError.invalidURL
         }
         var headers = baseHeaders
@@ -19,8 +19,21 @@ final class HanimeService {
 
         let (data, _) = try await NetworkClient.shared.request(url: url, headers: headers)
         do {
-            let response = try JSONDecoder().decode(HanimeTrendingResponse.self, from: data)
-            return response.hentaiVideos
+            let response = try JSONDecoder().decode(HanimeLandingResponse.self, from: data)
+            var collected: [HanimeHit] = []
+            if let direct = response.hentaiVideos {
+                collected.append(contentsOf: direct)
+            }
+            if let sections = response.sections {
+                for section in sections {
+                    if let vids = section.hentaiVideos {
+                        collected.append(contentsOf: vids)
+                    }
+                }
+            }
+            // Deduplicate preserving order
+            var seen = Set<Int>()
+            return collected.filter { seen.insert($0.id).inserted }
         } catch {
             throw NetworkError.decodingError(error)
         }
@@ -29,10 +42,10 @@ final class HanimeService {
     func search(query: String = "", page: Int = 0) async throws -> [HanimeHit] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
-            return try await fetchTrending(page: page)
+            return try await fetchLanding()
         }
 
-        // Try search.htv-services.com first; if DNS/host fails, fallback to filtering trending
+        // Try search.htv-services.com first; if unreachable, filter landing results locally
         if let url = URL(string: "https://search.htv-services.com/") {
             let payload: [String: Any] = [
                 "search_text": trimmed,
@@ -61,7 +74,7 @@ final class HanimeService {
             }
         }
 
-        let all = try await fetchTrending(page: page)
+        let all = try await fetchLanding()
         let needle = trimmed.lowercased()
         return all.filter { $0.name.lowercased().contains(needle) || ($0.brand?.lowercased().contains(needle) ?? false) }
     }

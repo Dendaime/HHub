@@ -1,10 +1,20 @@
 import Foundation
 
-struct PixivPublicRankingResponse: Codable {
-    let contents: [PixivRankingItem]
+struct PixivSearchResponse: Codable {
+    let error: Bool?
+    let body: PixivSearchBody?
 }
 
-struct PixivRankingItem: Codable, Identifiable, Hashable {
+struct PixivSearchBody: Codable {
+    let illust: PixivSearchIllustContainer?
+    let illustManga: PixivSearchIllustContainer?
+}
+
+struct PixivSearchIllustContainer: Codable {
+    let data: [PixivIllustItem]
+}
+
+struct PixivIllustItem: Codable, Identifiable, Hashable {
     let illustId: Int
     let title: String
     let userName: String
@@ -15,19 +25,19 @@ struct PixivRankingItem: Codable, Identifiable, Hashable {
     var id: Int { illustId }
 
     enum CodingKeys: String, CodingKey {
-        case illustId = "illust_id"
+        case id
         case title
-        case userName = "user_name"
+        case userName
         case url
-        case illustPageCount = "illust_page_count"
+        case pageCount
         case tags
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        if let intId = try? c.decode(Int.self, forKey: .illustId) {
+        if let intId = try? c.decode(Int.self, forKey: .id) {
             self.illustId = intId
-        } else if let strId = try? c.decode(String.self, forKey: .illustId), let intId = Int(strId) {
+        } else if let strId = try? c.decode(String.self, forKey: .id), let intId = Int(strId) {
             self.illustId = intId
         } else {
             self.illustId = 0
@@ -35,9 +45,9 @@ struct PixivRankingItem: Codable, Identifiable, Hashable {
         self.title = (try? c.decode(String.self, forKey: .title)) ?? "Sin título"
         self.userName = (try? c.decode(String.self, forKey: .userName)) ?? "Artista"
         self.url = (try? c.decode(String.self, forKey: .url)) ?? ""
-        if let countInt = try? c.decode(Int.self, forKey: .illustPageCount) {
+        if let countInt = try? c.decode(Int.self, forKey: .pageCount) {
             self.pageCount = countInt
-        } else if let countStr = try? c.decode(String.self, forKey: .illustPageCount), let countInt = Int(countStr) {
+        } else if let countStr = try? c.decode(String.self, forKey: .pageCount), let countInt = Int(countStr) {
             self.pageCount = countInt
         } else {
             self.pageCount = 1
@@ -47,11 +57,11 @@ struct PixivRankingItem: Codable, Identifiable, Hashable {
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(illustId, forKey: .illustId)
+        try c.encode(String(illustId), forKey: .id)
         try c.encode(title, forKey: .title)
         try c.encode(userName, forKey: .userName)
         try c.encode(url, forKey: .url)
-        try c.encode(String(pageCount), forKey: .illustPageCount)
+        try c.encode(pageCount, forKey: .pageCount)
         try c.encode(tags, forKey: .tags)
     }
 

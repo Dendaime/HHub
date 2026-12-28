@@ -47,6 +47,7 @@ struct CloudflareWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         let onSolved: () -> Void
         weak var webView: WKWebView?
+        private var sawChallenge = false
         private var didFinish = false
 
         init(onSolved: @escaping () -> Void) {
@@ -82,11 +83,26 @@ struct CloudflareWebView: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             guard !didFinish else { return }
-            let js = "document.querySelector('.gallery') !== null"
+            let js = """
+            ({
+                isChallenge: document.title.toLowerCase().includes('just a moment') || document.body.innerText.toLowerCase().includes('checking your browser'),
+                hasGallery: document.querySelector('.gallery') !== null
+            })
+            """
             webView.evaluateJavaScript(js) { [weak self] result, _ in
                 guard let self, !self.didFinish else { return }
-                let hasGalleries = (result as? Bool) == true
-                if hasGalleries {
+                let dict = result as? [String: Any]
+                let isChallenge = (dict?["isChallenge"] as? Bool) == true
+                let hasGallery = (dict?["hasGallery"] as? Bool) == true
+
+                if isChallenge {
+                    self.sawChallenge = true
+                    return
+                }
+
+                // Only auto-close if the user actually passed a challenge during this sheet session.
+                // Otherwise keep the sheet open so it doesn't flash-close in a loop.
+                if self.sawChallenge && hasGallery {
                     self.didFinish = true
                     CloudflareWebView.syncCookiesAndFinish(from: webView) {
                         self.onSolved()

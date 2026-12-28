@@ -2,18 +2,12 @@ import SwiftUI
 
 @MainActor
 final class PixivViewModel: ObservableObject {
-    @Published var items: [PixivRankingItem] = []
-    @Published var selectedMode: String = "daily"
+    @Published var items: [PixivIllustItem] = []
+    @Published var searchText: String = ""
+    @Published var popularity: PixivPopularityFilter = .p1000
     @Published var isLoading = false
     @Published var errorMessage: String?
     @Published var currentPage = 1
-
-    let modes: [(id: String, label: String)] = [
-        ("daily", "Diario"),
-        ("weekly", "Semanal"),
-        ("monthly", "Mensual"),
-        ("rookie", "Nuevos")
-    ]
 
     func load(reset: Bool = true) async {
         if reset { currentPage = 1 }
@@ -22,7 +16,11 @@ final class PixivViewModel: ObservableObject {
         defer { isLoading = false }
 
         do {
-            let results = try await PixivService.shared.fetchRanking(mode: selectedMode, page: currentPage)
+            let results = try await PixivService.shared.search(
+                query: searchText,
+                popularity: popularity,
+                page: currentPage
+            )
             if reset {
                 items = results
             } else {
@@ -50,22 +48,34 @@ struct PixivView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("Ranking", selection: $vm.selectedMode) {
-                    ForEach(vm.modes, id: \.id) { mode in
-                        Text(mode.label).tag(mode.id)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(PixivPopularityFilter.allCases) { filter in
+                            Button {
+                                vm.popularity = filter
+                                Task { await vm.load(reset: true) }
+                            } label: {
+                                Text(filter.rawValue)
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(
+                                        vm.popularity == filter ? Color.pink : Color.secondary.opacity(0.18),
+                                        in: Capsule()
+                                    )
+                                    .foregroundStyle(vm.popularity == filter ? .white : .primary)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal)
-                .padding(.vertical, 8)
-                .onChange(of: vm.selectedMode) { _ in
-                    Task { await vm.load(reset: true) }
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
                 }
 
                 Group {
                     if vm.isLoading && vm.items.isEmpty {
                         Spacer()
-                        ProgressView("Cargando ilustraciones...")
+                        ProgressView("Buscando ilustraciones...")
                         Spacer()
                     } else if let error = vm.errorMessage, vm.items.isEmpty {
                         Spacer()
@@ -82,6 +92,12 @@ struct PixivView: View {
                             .buttonStyle(.borderedProminent)
                         }
                         .padding()
+                        Spacer()
+                    } else if vm.items.isEmpty {
+                        Spacer()
+                        Text("No se encontraron ilustraciones con ese filtro.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                         Spacer()
                     } else {
                         ScrollView {
@@ -139,7 +155,11 @@ struct PixivView: View {
                 }
             }
             .navigationTitle("Pixiv")
-            .navigationDestination(for: PixivRankingItem.self) { item in
+            .searchable(text: $vm.searchText, prompt: "Buscar tags o artistas...")
+            .onSubmit(of: .search) {
+                Task { await vm.load(reset: true) }
+            }
+            .navigationDestination(for: PixivIllustItem.self) { item in
                 PixivDetailView(item: item)
             }
             .task {
@@ -152,7 +172,7 @@ struct PixivView: View {
 }
 
 struct PixivDetailView: View {
-    let item: PixivRankingItem
+    let item: PixivIllustItem
 
     @State private var pageURLs: [URL] = []
     @State private var isLoading = true

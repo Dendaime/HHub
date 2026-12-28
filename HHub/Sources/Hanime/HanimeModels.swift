@@ -1,9 +1,21 @@
 import Foundation
 
-struct HanimeTrendingResponse: Codable {
-    let hentaiVideos: [HanimeHit]
+struct HanimeLandingResponse: Codable {
+    let sections: [HanimeLandingSection]?
+    let hentaiVideos: [HanimeHit]?
 
     enum CodingKeys: String, CodingKey {
+        case sections
+        case hentaiVideos = "hentai_videos"
+    }
+}
+
+struct HanimeLandingSection: Codable {
+    let title: String?
+    let hentaiVideos: [HanimeHit]?
+
+    enum CodingKeys: String, CodingKey {
+        case title
         case hentaiVideos = "hentai_videos"
     }
 }
