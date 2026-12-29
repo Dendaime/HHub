@@ -45,4 +45,5 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dendaime.hhub
         INFOPLIST_FILE: HHub/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
