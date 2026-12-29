@@ -106,6 +106,9 @@ enum HubSite: String, CaseIterable, Identifiable {
             [class*="trafficjunky"],
             [id*="popads"],
             [class*="popunder"],
+            video,
+            a[href*="1xbet"],
+            a[href*="a.1xbet"],
             iframe:not([src*="cloudflare"]):not([src*="hcaptcha"]):not([src*="recaptcha"]):not([src*="nhentai.net"]) {
                 display: none !important;
                 height: 0 !important;

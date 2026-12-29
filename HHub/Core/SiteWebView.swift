@@ -268,6 +268,8 @@ struct HubSiteScreen: View {
     @State private var quickJumpText = ""
     @State private var pixivPopContext: PixivTagContext?
     @State private var showNoTagAlert = false
+    @State private var fabOffset: CGSize = .zero
+    @GestureState private var fabDragDelta: CGSize = .zero
 
     private func openPixivPopularitySorter() {
         Task {
@@ -280,7 +282,7 @@ struct HubSiteScreen: View {
     }
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack(alignment: .bottomTrailing) {
             VStack(spacing: 0) {
                 if !isFullscreen {
                     topBar
@@ -295,7 +297,7 @@ struct HubSiteScreen: View {
 
                 if controller.isReady {
                     WebViewContainer(webView: controller.webView)
-                        .ignoresSafeArea(edges: isFullscreen ? .all : [])
+                        .ignoresSafeArea(edges: isFullscreen ? .bottom : [])
                 } else {
                     ZStack {
                         Color.black
@@ -309,32 +311,48 @@ struct HubSiteScreen: View {
 
             if isFullscreen {
                 VStack(spacing: 8) {
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            isFullscreen = false
-                        }
-                    } label: {
-                        Image(systemName: "arrow.down.right.and.arrow.up.left")
-                            .font(.caption.bold())
-                            .padding(10)
-                            .background(.ultraThinMaterial, in: Circle())
-                            .foregroundStyle(.white)
-                    }
-
                     if controller.site == .pixiv {
                         Button {
                             openPixivPopularitySorter()
                         } label: {
                             Image(systemName: "flame.fill")
                                 .font(.caption.bold())
-                                .padding(10)
-                                .background(Color.pink.opacity(0.85), in: Circle())
+                                .padding(9)
+                                .background(Color.pink.opacity(0.78), in: Circle())
                                 .foregroundStyle(.white)
                         }
                     }
+
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            isFullscreen = false
+                            fabOffset = .zero
+                        }
+                    } label: {
+                        Image(systemName: "arrow.down.right.and.arrow.up.left")
+                            .font(.caption.bold())
+                            .padding(9)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .foregroundStyle(.white.opacity(0.9))
+                    }
                 }
-                .padding(.top, 10)
-                .padding(.trailing, 12)
+                .opacity(0.8)
+                .padding(.bottom, 18)
+                .padding(.trailing, 14)
+                .offset(
+                    x: fabOffset.width + fabDragDelta.width,
+                    y: fabOffset.height + fabDragDelta.height
+                )
+                .gesture(
+                    DragGesture()
+                        .updating($fabDragDelta) { value, state, _ in
+                            state = value.translation
+                        }
+                        .onEnded { value in
+                            fabOffset.width += value.translation.width
+                            fabOffset.height += value.translation.height
+                        }
+                )
             }
         }
         .toolbar(isFullscreen ? .hidden : .visible, for: .tabBar)

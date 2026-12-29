@@ -27,6 +27,10 @@ enum ZeroAdsEngine {
         "bidgear.com", "acint.net", "a-ads.com", "aads.com", "bitmedia.io",
         "coinzilla.com", "cointraffic.io", "adskeeper.com", "mgid.com",
         "revcontent.com", "zergnet.com",
+        // Betting / outstream video ad spam
+        "1xbet.com", "1x-bet.com", "melbet.com", "betwinner.com", "linebet.com",
+        "mostbet.com", "22bet.com", "parimatch.com", "stake.com", "bc.game",
+        "adsco.re", "onclckmn.com", "syndication.exdynsrv.com",
         // Adult cam / sponsor spam
         "chaturbate.com", "stripchat.com", "bongacams.com", "livejasmin.com",
         "cam4.com", "myfreecams.com", "camsoda.com", "jerkmate.com",
